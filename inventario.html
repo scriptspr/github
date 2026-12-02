@@ -48,6 +48,7 @@ tr.flash td{border-color:var(--cy);box-shadow:0 0 18px rgba(34,211,238,.5)}
 .toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translateX(-50%) translateY(30px);opacity:0;background:#0e1529;border:1px solid var(--vi);box-shadow:0 0 20px rgba(167,139,250,.5);padding:10px 18px;border-radius:12px;transition:.3s;pointer-events:none;z-index:5}
 .toast.on{opacity:1;transform:translateX(-50%)}
 @media(max-width:600px){.add{grid-template-columns:1fr 1fr}.add button{grid-column:1/3}}
+#bk.warn{border-color:#fbbf24;box-shadow:0 0 18px rgba(251,191,36,.45)}
 </style>
 </head>
 <body>
@@ -69,12 +70,13 @@ tr.flash td{border-color:var(--cy);box-shadow:0 0 18px rgba(34,211,238,.5)}
 
   <div class="bar">
     <input id="search" placeholder="Buscar part number...">
-    <button id="shareBtn">Enviar</button>
+    <button id="shareBtn">Enviar al jefe</button>
     <button class="vi" id="csvBtn">Descargar Excel</button>
     <button class="vi" id="copyBtn">Copiar</button>
     <button class="rd" id="clearBtn">Borrar todo</button>
   </div>
 
+  <div class="card" id="bk" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px;padding:12px 14px"><span id="bkTxt" style="flex:1;min-width:180px;font-size:14px"></span><button class="vi" id="bkBtn">Respaldar ahora</button><button id="rsBtn">Restaurar</button><input type="file" id="rsFile" accept=".json,application/json" hidden></div>
   <div class="card scroll">
     <table>
       <thead><tr><th>Part number</th><th>Cantidad</th><th></th></tr></thead>
@@ -91,11 +93,18 @@ var items=[];
 try{items=JSON.parse(localStorage.getItem(KEY)||"[]")||[]}catch(e){items=[]}
 var $=function(id){return document.getElementById(id)};
 var col=null;
-function save(){try{localStorage.setItem(KEY,JSON.stringify(items))}catch(e){}}
+var MK="inventario_meta_v1",meta={last:0,n:0};
+try{meta=JSON.parse(localStorage.getItem(MK))||meta}catch(e){}
+function saveMeta(){try{localStorage.setItem(MK,JSON.stringify(meta))}catch(e){}}
+function idb(fn){try{var r=indexedDB.open("inv_bk",1);r.onupgradeneeded=function(){r.result.createObjectStore("s")};r.onsuccess=function(){try{fn(r.result)}catch(e){}}}catch(e){}}
+function idbSave(){idb(function(d){d.transaction("s","readwrite").objectStore("s").put(JSON.stringify({items:items}),"d")})}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(items))}catch(e){}idbSave()}
+function ago(t){if(!t)return"nunca";var m=Math.round((Date.now()-t)/60000);return m<1?"hace un momento":m<60?"hace "+m+" min":m<1440?"hace "+Math.round(m/60)+" h":"hace "+Math.round(m/1440)+" d"}
+function bkUI(){var b=$("bk");if(!b)return;b.classList.toggle("warn",!!(items.length&&meta.n>=10));$("bkTxt").textContent="Último respaldo: "+ago(meta.last)+(meta.n?" · "+meta.n+" cambios sin respaldar":" · todo respaldado")}
 function idFor(pn){return pn.replace(/[^A-Za-z0-9_.:@+-]/g,function(c){return"~"+c.charCodeAt(0).toString(16)+"~"})}
 function setSt(t,ok){var s=$("st");s.textContent=t;s.style.color=ok?"var(--gr)":"var(--mut)"}
-function put(i){i.t=i.t||Date.now();save();if(col){col.doc(idFor(i.pn)).set({pn:i.pn,qty:i.qty,t:i.t}).catch(function(){setSt("⚠ No se pudo sincronizar",0)})}}
-function del(i){save();if(col){col.doc(idFor(i.pn)).delete().catch(function(){})}}
+function put(i){i.t=i.t||Date.now();meta.n++;saveMeta();bkUI();if(meta.n%15===0)setTimeout(function(){toast("📦 Recuerda respaldar tu conteo")},2000);save();if(col){col.doc(idFor(i.pn)).set({pn:i.pn,qty:i.qty,t:i.t}).catch(function(){setSt("⚠ No se pudo sincronizar",0)})}}
+function del(i){meta.n++;saveMeta();bkUI();save();if(col){col.doc(idFor(i.pn)).delete().catch(function(){})}}
 function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
 function toast(m){var t=$("toast");t.textContent=m;t.classList.add("on");clearTimeout(toast.h);toast.h=setTimeout(function(){t.classList.remove("on")},1800)}
 
@@ -167,12 +176,46 @@ $("csvBtn").onclick=async function(){
   var csv="\ufeffPart number,Cantidad\n"+items.map(function(i){return '"'+i.pn.replace(/"/g,'""')+'",'+i.qty}).join("\n");
   try{var dl=await claude.use("downloads");if(!dl)throw 0;await dl.save({filename:"inventario.csv",data:csv});toast("Archivo listo")}catch(e){showTxt(reportTxt())}
 };
+async function backup(){
+  if(!items.length){toast("No hay nada que respaldar");return}
+  var name="inventario-respaldo-"+new Date().toISOString().slice(0,16).replace(/[:T]/g,"-")+".json";
+  var json=JSON.stringify({app:"inventario",v:1,fecha:new Date().toISOString(),items:items});
+  var ok=false;
+  try{var f=new File([json],name,{type:"application/json"});
+    if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:"Respaldo de inventario"});ok=true}
+  }catch(e){if(e&&e.name==="AbortError")return}
+  if(!ok){try{var dl=await claude.use("downloads");if(dl){await dl.save({filename:name,data:json});ok=true}}catch(e){}}
+  if(!ok){try{var a=document.createElement("a");a.href=URL.createObjectURL(new Blob([json],{type:"application/json"}));a.download=name;document.body.appendChild(a);a.click();a.remove();ok=true}catch(e){}}
+  if(ok){meta.last=Date.now();meta.n=0;saveMeta();bkUI();toast("Respaldo guardado")}else showTxt(json)
+}
+$("bkBtn").onclick=backup;
+$("rsBtn").onclick=function(){$("rsFile").click()};
+$("rsFile").onchange=function(){
+  var inp=this,f=inp.files[0];if(!f)return;
+  var r=new FileReader();inp.value="";
+  r.onload=function(){
+    try{var d=JSON.parse(r.result);
+      var it=(d.items||[]).filter(function(x){return x&&x.pn&&!isNaN(parseInt(x.qty,10))});
+      if(!it.length){toast("El archivo no tiene registros");return}
+      if(!confirm("¿Restaurar "+it.length+" part numbers? Esto reemplaza el conteo actual."))return;
+      var old=items;
+      items=it.map(function(x){return{pn:String(x.pn).toUpperCase(),qty:parseInt(x.qty,10),t:x.t||Date.now()}});
+      old.forEach(function(o){if(col&&!items.some(function(n){return n.pn===o.pn}))col.doc(idFor(o.pn)).delete().catch(function(){})});
+      items.forEach(function(i){put(i)});
+      meta.last=Date.now();meta.n=0;saveMeta();bkUI();render();toast("Conteo restaurado")
+    }catch(e){toast("Archivo no válido")}
+  };
+  r.readAsText(f);
+};
 $("clearBtn").onclick=function(){
   if(!items.length)return;
   if(confirm("¿Borrar TODOS los registros? Esto no se puede deshacer.")){var old=items;items=[];save();old.forEach(del);render()}
 };
 
 render();
+bkUI();setInterval(bkUI,60000);
+try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}
+if(!items.length){idb(function(d){var g=d.transaction("s").objectStore("s").get("d");g.onsuccess=function(){try{var p=JSON.parse(g.result||"null");if(p&&p.items&&p.items.length&&!items.length){items=p.items;save();render();bkUI();toast("Conteo recuperado")}}catch(e){}}})}
 (async function(){
   try{
     var us=await claude.use("user"),db=await claude.use("db");
