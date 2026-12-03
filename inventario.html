@@ -49,14 +49,47 @@ tr.flash td{border-color:var(--cy);box-shadow:0 0 18px rgba(34,211,238,.5)}
 .toast.on{opacity:1;transform:translateX(-50%)}
 @media(max-width:600px){.add{grid-template-columns:1fr 1fr}.add button{grid-column:1/3}}
 #bk.warn{border-color:#fbbf24;box-shadow:0 0 18px rgba(251,191,36,.45)}
+#bk{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px;padding:12px 14px}
+.shell{display:flex;min-height:100vh}
+aside{width:230px;flex:none;background:rgba(8,13,28,.92);border-right:1px solid var(--line);padding:22px 14px;position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:6px}
+.brand{font-weight:800;font-size:18px;line-height:1.25;margin:0 8px 18px;background:linear-gradient(90deg,var(--cy),var(--vi));-webkit-background-clip:text;background-clip:text;color:transparent}
+.nav{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:1px solid transparent;border-radius:12px;padding:12px 14px;background:transparent;box-shadow:none;color:var(--mut);font-weight:600}
+.nav svg{width:20px;height:20px;flex:none;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.nav:hover{color:var(--txt);box-shadow:none;transform:none;background:rgba(34,211,238,.06)}
+.nav.on{color:var(--cy);border-color:var(--cy);background:rgba(34,211,238,.08);box-shadow:0 0 14px rgba(34,211,238,.35)}
+.shell .wrap{flex:1;min-width:0;max-width:960px}
+@media(max-width:700px){.shell{display:block}aside{position:fixed;left:0;right:0;bottom:0;top:auto;width:auto;height:auto;flex-direction:row;padding:8px 8px calc(8px + env(safe-area-inset-bottom,0px));gap:4px;z-index:6;border-right:0;border-top:1px solid var(--line)}.brand{display:none}.nav{flex-direction:column;gap:3px;padding:8px 4px;font-size:11px;text-align:center;justify-content:center;flex:1}.shell .wrap{padding-bottom:110px}.toast{bottom:calc(92px + env(safe-area-inset-bottom,0px))}}
 </style>
 </head>
 <body>
+<div class="shell">
+<aside>
+  <div class="brand">Inventario<br>de Fábrica</div>
+  <button class="nav" data-go="panel"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Panel de control</button>
+  <button class="nav" data-go="conteo"><svg viewBox="0 0 24 24"><path d="M21 8l-9-5-9 5v8l9 5 9-5zM3 8l9 5 9-5M12 13v8"/></svg>Conteo</button>
+  <button class="nav" data-go="reportes"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h7"/></svg>Reportes</button>
+  <button class="nav" data-go="respaldo"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>Respaldo</button>
+</aside>
 <div class="wrap">
-  <h1><span>Inventario</span> · Conteo de piezas</h1>
+  <h1><span>Inventario</span> · <b id="vt" style="font-weight:700">Conteo de piezas</b></h1>
   <p class="sub">Anota el part number y la cantidad. Se guarda automáticamente. <span id="st"></span></p>
+  <section data-v="panel">
+    <div class="stats" style="margin:0 0 12px">
+      <div class="stat"><b id="pRows">0</b><small>Part numbers</small></div>
+      <div class="stat"><b id="pQty">0</b><small>Piezas totales</small></div>
+      <div class="stat"><b id="pMax">0</b><small>Mayor cantidad</small></div>
+    </div>
+    <div class="card" style="margin-bottom:12px"><div class="sub" style="margin:0 0 6px">Últimos registros</div><div id="pRec"></div></div>
+  </section>
+  <section data-v="reportes">
+    <div class="card"><div class="sub" style="margin:0 0 8px">Vista previa del reporte</div>
+      <pre id="rpPre" style="white-space:pre-wrap;margin:0 0 14px;font:14px Consolas,monospace;max-height:340px;overflow:auto"></pre>
+      <div style="display:flex;gap:10px;flex-wrap:wrap"><button id="rpShare">Enviar al jefe</button><button class="vi" id="rpCsv">Descargar Excel</button><button class="vi" id="rpCopy">Copiar</button></div>
+    </div>
+  </section>
+  <div class="card" data-v="respaldo" style="margin-bottom:12px"><div class="sub" style="margin:0">Haz un respaldo cada cierto tiempo y al terminar el inventario. El archivo guarda todo tu conteo y lo puedes restaurar aquí mismo.</div></div>
 
-  <div class="card">
+  <div class="card" data-v="conteo">
     <div class="add">
       <input id="pn" placeholder="Part number" autocomplete="off" autocapitalize="characters">
       <input id="qty" type="number" inputmode="numeric" min="0" placeholder="Cantidad">
@@ -68,7 +101,7 @@ tr.flash td{border-color:var(--cy);box-shadow:0 0 18px rgba(34,211,238,.5)}
     </div>
   </div>
 
-  <div class="bar">
+  <div class="bar" data-v="conteo">
     <input id="search" placeholder="Buscar part number...">
     <button id="shareBtn">Enviar al jefe</button>
     <button class="vi" id="csvBtn">Descargar Excel</button>
@@ -76,14 +109,15 @@ tr.flash td{border-color:var(--cy);box-shadow:0 0 18px rgba(34,211,238,.5)}
     <button class="rd" id="clearBtn">Borrar todo</button>
   </div>
 
-  <div class="card" id="bk" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px;padding:12px 14px"><span id="bkTxt" style="flex:1;min-width:180px;font-size:14px"></span><button class="vi" id="bkBtn">Respaldar ahora</button><button id="rsBtn">Restaurar</button><input type="file" id="rsFile" accept=".json,application/json" hidden></div>
-  <div class="card scroll">
+  <div class="card" id="bk" data-v="panel respaldo"><span id="bkTxt" style="flex:1;min-width:180px;font-size:14px"></span><button class="vi" id="bkBtn">Respaldar ahora</button><button id="rsBtn">Restaurar</button><input type="file" id="rsFile" accept=".json,application/json" hidden></div>
+  <div class="card scroll" data-v="conteo">
     <table>
       <thead><tr><th>Part number</th><th>Cantidad</th><th></th></tr></thead>
       <tbody id="body"></tbody>
     </table>
     <div class="empty" id="empty">Aún no hay registros. Agrega el primero arriba.</div>
   </div>
+</div>
 </div>
 <div class="toast" id="toast"></div>
 
@@ -122,7 +156,12 @@ function render(flashPn){
   }).join("");
   $("empty").style.display=rows.length?"none":"block";
   $("sRows").textContent=items.length;
-  $("sQty").textContent=items.reduce(function(a,i){return a+i.qty},0);
+  var tq=items.reduce(function(a,i){return a+i.qty},0);$("sQty").textContent=tq;
+  $("pRows").textContent=items.length;$("pQty").textContent=tq;
+  $("pMax").textContent=items.reduce(function(a,i){return Math.max(a,i.qty)},0);
+  var rec=items.slice().sort(function(a,b){return(b.t||0)-(a.t||0)}).slice(0,6);
+  $("pRec").innerHTML=rec.length?rec.map(function(i){return '<div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line)"><span class="pn">'+esc(i.pn)+'</span><b style="color:var(--gr)">'+i.qty+'</b></div>'}).join(""):'<div class="empty">Sin registros todavía.</div>';
+  $("rpPre").textContent=items.length?reportTxt():"Aún no hay registros para el reporte.";
   if(flashPn){setTimeout(function(){var r=document.querySelector("tr.flash");if(r){r.scrollIntoView({block:"center",behavior:"smooth"});setTimeout(function(){r.classList.remove("flash")},1400)}},30)}
 }
 
@@ -214,6 +253,19 @@ $("clearBtn").onclick=function(){
 
 render();
 bkUI();setInterval(bkUI,60000);
+$("rpShare").onclick=$("shareBtn").onclick;$("rpCsv").onclick=$("csvBtn").onclick;$("rpCopy").onclick=$("copyBtn").onclick;
+var VT={panel:"Panel de control",conteo:"Conteo de piezas",reportes:"Reportes",respaldo:"Respaldo"};
+function go(v){
+  if(!VT[v])v="conteo";
+  document.querySelectorAll("[data-v]").forEach(function(e){e.style.display=e.dataset.v.split(" ").indexOf(v)>-1?"":"none"});
+  document.querySelectorAll(".nav").forEach(function(n){n.classList.toggle("on",n.dataset.go===v)});
+  $("vt").textContent=VT[v];
+  if(v==="panel"||v==="reportes")render();
+  window.scrollTo(0,0);
+}
+document.querySelectorAll(".nav").forEach(function(n){n.onclick=function(){location.hash=n.dataset.go}});
+window.onhashchange=function(){go(location.hash.slice(1))};
+go(location.hash.slice(1));
 try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}
 if(!items.length){idb(function(d){var g=d.transaction("s").objectStore("s").get("d");g.onsuccess=function(){try{var p=JSON.parse(g.result||"null");if(p&&p.items&&p.items.length&&!items.length){items=p.items;save();render();bkUI();toast("Conteo recuperado")}}catch(e){}}})}
 (async function(){
